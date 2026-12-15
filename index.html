@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expense Tracker</title>
+<style>
+  :root { --bg:#eef3f1; --card:#fff; --text:#14302a; --line:#c5d5cf; --main:#0f6b57; --on:#fff; color-scheme:light; }
+  @media (prefers-color-scheme:dark) {
+    :root { --bg:#0f1c19; --card:#182a25; --text:#e6f2ee; --line:#32493f; --main:#63d1b4; --on:#0f1c19; color-scheme:dark; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,sans-serif; }
+  main { max-width:480px; margin:auto; padding:20px 16px; }
+  #total { font-size:2.4rem; font-weight:700; margin:0; }
+  form, li { background:var(--card); border:1px solid var(--line); border-radius:8px; }
+  form { display:grid; gap:8px; padding:12px; margin:16px 0; }
+  input, select, button { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:8px; }
+  .primary { background:var(--main); color:var(--on); border:0; }
+  ul { list-style:none; padding:0; }
+  li { display:flex; gap:8px; align-items:center; padding:10px; margin-bottom:8px; }
+  li span { flex:1; min-width:0; overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Expense Tracker</h1>
+  <p id="total"></p>
+  <p id="summary"></p>
+
+  <form id="form">
+    <input id="title" aria-label="Title" placeholder="What did you spend on?" required>
+    <input id="amount" aria-label="Amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
+    <select id="category" aria-label="Category">
+      <option>Food</option><option>Travel</option><option>Bills</option><option>Other</option>
+    </select>
+    <input id="date" aria-label="Date" type="date" required>
+    <button class="primary" id="save">Add expense</button>
+  </form>
+
+  <select id="filter" aria-label="Filter by category">
+    <option>All</option><option>Food</option><option>Travel</option><option>Bills</option><option>Other</option>
+  </select>
+  <ul id="list"></ul>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let expenses = [];
+let editId = null;
+
+try { expenses = JSON.parse(localStorage.getItem('expenses')) || []; } catch {}
+
+const money = n => '₹' + n.toFixed(2);
+
+function save() {
+  try { localStorage.setItem('expenses', JSON.stringify(expenses)); } catch {}
+}
+
+function button(label, onClick) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.onclick = onClick;
+  return b;
+}
+
+function render() {
+  const filter = $('filter').value;
+  const shown = expenses.filter(e => filter === 'All' || e.category === filter);
+
+  $('total').textContent = money(shown.reduce((sum, e) => sum + e.amount, 0));
+
+  const totals = {};
+  expenses.forEach(e => totals[e.category] = (totals[e.category] || 0) + e.amount);
+  $('summary').textContent = Object.entries(totals)
+    .map(([name, sum]) => `${name}: ${money(sum)}`).join(', ') || 'Add your first expense below.';
+
+  $('list').innerHTML = '';
+  shown.forEach(e => {
+    const li = document.createElement('li');
+    const text = document.createElement('span');
+    text.textContent = `${e.title} (${e.category}, ${e.date}) ${money(e.amount)}`;
+    li.append(text,
+      button('Edit', () => {
+        editId = e.id;
+        ['title', 'amount', 'category', 'date'].forEach(k => $(k).value = e[k]);
+        $('save').textContent = 'Save changes';
+        $('title').focus();
+      }),
+      button('Delete', () => {
+        expenses = expenses.filter(x => x.id !== e.id);
+        if (editId === e.id) resetForm();
+        save();
+        render();
+      }));
+    $('list').append(li);
+  });
+}
+
+function resetForm() {
+  editId = null;
+  $('form').reset();
+  $('save').textContent = 'Add expense';
+}
+
+$('form').onsubmit = event => {
+  event.preventDefault();
+  const item = {
+    id: editId || Date.now(),
+    title: $('title').value.trim(),
+    amount: Number($('amount').value),
+    category: $('category').value,
+    date: $('date').value
+  };
+  expenses = editId
+    ? expenses.map(e => e.id === editId ? item : e)
+    : [...expenses, item];
+  save();
+  resetForm();
+  render();
+};
+
+$('filter').onchange = render;
+render();
+</script>
+</body>
+</html>
